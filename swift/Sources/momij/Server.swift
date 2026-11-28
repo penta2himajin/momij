@@ -337,6 +337,10 @@ enum MomijHTTP {
                 finish = "stop"
                 trace.event("protocol_absorb", "ok", detail: ["tool": absorb.name])
             }
+            if applyUnknownToolGuard(
+                parsed: &parsed, toolLines: chatReq.toolsLines, trace: trace) {
+                finish = "stop"
+            }
             // Degenerate-call repair, 3 stages: (1) targeted field re-ask —
             // regenerate ONLY the broken argument fields under the tool's
             // JSON schema and merge (good parts survive); (2) whole-reply
@@ -650,13 +654,20 @@ enum MomijHTTP {
     }
 
     /// Clean check for repaired calls: no degenerate args, no missing
-    /// required fields, and no outside-workspace path values (workspace
-    /// mode only — the policy is off when MOMIJ_WORKSPACE is unset).
+    /// required fields, no outside-workspace path values (workspace
+    /// mode only — the policy is off when MOMIJ_WORKSPACE is unset),
+    /// and no unknown tool names (when rejection is enabled).
     /// Shared by the field-repair adoption sites on both paths.
     static func callsClean(
         _ calls: [OpenAIChatCompat.ToolCallSpec], toolsLines: [String]
     ) -> Bool {
-        return ResponseVerify.degenerateToolArgs(.init(toolCalls: calls)) == nil
+        let unknown = UnknownToolGuard.rejectEnabled()
+            && !toolsLines.isEmpty
+            && UnknownToolGuard.firstUnknown(
+                in: calls,
+                registered: ArgRepair.registeredToolNames(toolLines: toolsLines)) != nil
+        return !unknown
+            && ResponseVerify.degenerateToolArgs(.init(toolCalls: calls)) == nil
             && calls.contains {
                 !ArgRepair.missingRequiredFields(
                     toolLines: toolsLines, tool: $0.name,
@@ -667,6 +678,39 @@ enum MomijHTTP {
                     ArgRepair.parseArgs($0.arguments),
                     root: PathPolicy.workspaceRoot() ?? "/")
             } == false
+    }
+
+    /// Drop tool calls that are not in the request schema (or when the
+    /// request had no tools). Returns true when the response should
+    /// finish with `stop` and no forwarded `tool_calls`.
+    static func applyUnknownToolGuard(
+        parsed: inout ToolMarkup.ParsedToolCalls,
+        toolLines: [String],
+        trace: RequestTrace
+    ) -> Bool {
+        guard UnknownToolGuard.rejectEnabled() else { return false }
+        if toolLines.isEmpty {
+            guard !parsed.calls.isEmpty else { return false }
+            let dropped = parsed.calls.count
+            parsed = ToolMarkup.ParsedToolCalls(
+                cleanedContent: UnknownToolGuard.noToolsRegisteredContent(
+                    fallback: parsed.cleanedContent),
+                calls: [])
+            trace.event("unknown_tool", "ok", detail: [
+                "reason": "no_tools_in_request", "dropped": dropped])
+            return true
+        }
+        let registered = ArgRepair.registeredToolNames(toolLines: toolLines)
+        guard let unknown = UnknownToolGuard.firstUnknown(
+            in: parsed.calls, registered: registered)
+        else { return false }
+        parsed = ToolMarkup.ParsedToolCalls(
+            cleanedContent: UnknownToolGuard.rejectionContent(
+                attempted: unknown, registered: registered),
+            calls: [])
+        trace.event("unknown_tool", "ok", detail: [
+            "tool": unknown, "registered": registered.sorted()])
+        return true
     }
 
     /// Per-request structured trace (lightweight compositor parity).
@@ -856,6 +900,10 @@ enum MomijHTTP {
                                 calls: [])
                             finish = "stop"
                             trace.event("protocol_absorb", "ok", detail: ["tool": absorb.name])
+                        }
+                        if applyUnknownToolGuard(
+                            parsed: &parsed, toolLines: toolsLines, trace: trace) {
+                            finish = "stop"
                         }
                         // Degenerate-call repair on the stream path too, 3
                         // stages: field re-ask (merge), whole-reply nudge,

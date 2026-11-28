@@ -31,6 +31,7 @@ swift run -c release momij -- serve --model ~/models/deepgrove/maple-preview-2bi
 - 制約デコード（P1）: `structured_outputs.choice`、リテラル和の `grammar` / `guided_grammar`、加えて **xgrammar** による `structured_outputs.json`・フル EBNF・非リテラル `regex`。トップレベル `grammar` は無視（oMLX と同じ）。
 - serve では HF `chat_template` **必須**（byte tokenizer フォールバックなし）。失敗時は 5xx / 起動失敗。
 - `<tool_call>` を含む assistant 本文は `choices[0].message.content`。ネイティブ `tool_calls` は不要。
+- リクエストの `tools` に無いツール名は既定でハーネスへ渡さず、利用可能なツール名を本文で返す（`MOMIJ_UNKNOWN_TOOL=0` で従来の透過）。`submit` / `ask_user_question` は `MOMIJ_PROTOCOL_TOOLS` で吸収される終了用プロトコルツール。
 - `Authorization` は無視（401 にしない）。同時実行はプロセス内ロックで逐次。
 
 ## Setup

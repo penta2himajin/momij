@@ -46,6 +46,16 @@ swift run momij -- seedless-bench
 - Oracle (Python) is for baseline parity and fallback, not the long-term hot path.
 - Do not port Qwisp GDN / 4-bit Qwen kernels; Maple is 2-bit ternary + SWA/NoPE.
 
+## Serve / enhancement harness
+
+Unknown tool names: when the request includes a `tools` schema, parsed calls
+whose `name` is not registered are dropped before they reach the client
+(default on). The assistant message explains the valid tool names so the
+session does not retry-loop on harness rejections. Set `MOMIJ_UNKNOWN_TOOL=0`
+to passthrough (legacy). Protocol tools (`submit`, `ask_user_question`; override
+with `MOMIJ_PROTOCOL_TOOLS`) are absorbed earlier and are not subject to this
+guard. Requests with no `tools` field discard any parsed markup calls.
+
 ## Prohibitions
 
 1. Do not weaken baseline harness numbers.

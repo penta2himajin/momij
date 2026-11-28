@@ -29,6 +29,7 @@ Contract notes:
 - Constrained decode (P1, oMLX insurance): `structured_outputs.choice`, literal-union `grammar` / `guided_grammar`, plus **xgrammar** for `structured_outputs.json`, full EBNF, and non-literal `regex`. Top-level `grammar` stays ignored (oMLX parity).
 - HF `chat_template` is **required** on serve (no byte-tokenizer fallback). Template failure → 5xx / serve exit.
 - Assistant text (including `<tool_call>` markup) is returned in `choices[0].message.content`. Native OpenAI `tool_calls` are not required.
+- Unknown tool names (not in the request `tools` schema) are rejected before they reach the harness by default; the reply lists valid tools (`MOMIJ_UNKNOWN_TOOL=0` restores passthrough). Protocol tools (`submit`, `ask_user_question`, overridable via `MOMIJ_PROTOCOL_TOOLS`) are absorbed into a plain `stop` ending instead.
 - `Authorization` is ignored (no 401). One request at a time (in-process lock).
 
 ## Setup

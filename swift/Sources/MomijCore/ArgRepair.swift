@@ -98,6 +98,21 @@ public enum ArgRepair {
 
     // MARK: - Schema for the constrained re-ask
 
+    /// Registered function names from the request `tools` array (one JSON
+    /// object string per entry in `toolLines`).
+    public static func registeredToolNames(toolLines: [String]) -> Set<String> {
+        var out = Set<String>()
+        for line in toolLines {
+            guard let obj = (try? JSONSerialization.jsonObject(with: Data(line.utf8)))
+                    as? [String: Any],
+                let fn = obj["function"] as? [String: Any],
+                let name = fn["name"] as? String
+            else { continue }
+            out.insert(name)
+        }
+        return out
+    }
+
     /// Extract the tool's `parameters` JSON schema from the request tool lines.
     public static func toolSchema(toolLines: [String], tool: String) -> [String: Any]? {
         for line in toolLines {
